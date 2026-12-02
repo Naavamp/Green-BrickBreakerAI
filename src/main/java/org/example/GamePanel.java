@@ -36,8 +36,6 @@ final class GamePanel extends JPanel {
         bind("released LEFT", "left-released", () -> leftPressed = false);
         bind("pressed RIGHT", "right-pressed", () -> rightPressed = true);
         bind("released RIGHT", "right-released", () -> rightPressed = false);
-        bind("pressed SPACE", "serve", model::serve);
-        bind("pressed ENTER", "enter", model::serve);
         bind("pressed R", "restart", model::restart);
     }
 
@@ -84,7 +82,7 @@ final class GamePanel extends JPanel {
         g.drawString("BRICK BREAKER", GameConfig.ARENA_LEFT, 43);
         g.setFont(new Font("SansSerif", Font.PLAIN, 12));
         g.setColor(new Color(185, 194, 221));
-        g.drawString("ARROWS TO MOVE  ·  SPACE TO SERVE  ·  R TO RESTART",
+        g.drawString("ARROWS TO MOVE  ·  R TO RESTART",
                 GameConfig.ARENA_LEFT, 66);
 
         drawStat(g, "SCORE", String.format("%04d", model.getScore()), 645);
@@ -164,13 +162,8 @@ final class GamePanel extends JPanel {
                 title = "GAME OVER";
                 message = "Press R to try again";
                 break;
-            case AWAITING_SERVE:
-                title = "BALL LOST";
-                message = "Press SPACE to serve again";
-                break;
             default:
-                title = "READY?";
-                message = "Press SPACE to start";
+                return;
         }
 
         g.setColor(new Color(11, 16, 36, 185));

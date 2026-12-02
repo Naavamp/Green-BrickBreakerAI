@@ -1,12 +1,14 @@
 package org.example;
 
+import java.util.concurrent.ThreadLocalRandom;
+
 final class Paddle {
     private static final double SPEED = 7;
 
     private double x;
 
     Paddle() {
-        x = (GameConfig.WIDTH - GameConfig.PADDLE_WIDTH) / 2.0;
+        reset();
     }
 
     void move(boolean left, boolean right) {
@@ -21,7 +23,8 @@ final class Paddle {
     }
 
     void reset() {
-        x = (GameConfig.WIDTH - GameConfig.PADDLE_WIDTH) / 2.0;
+        double maximumX = GameConfig.ARENA_RIGHT - GameConfig.PADDLE_WIDTH;
+        x = ThreadLocalRandom.current().nextDouble(GameConfig.ARENA_LEFT, maximumX);
     }
 
     double getX() {

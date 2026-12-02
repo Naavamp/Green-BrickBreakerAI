@@ -3,10 +3,11 @@ package org.example;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 final class GameModel {
-    private static final double BALL_START_VELOCITY_X = 3.2;
-    private static final double BALL_START_VELOCITY_Y = -5.0;
+    private static final double BALL_START_SPEED = Math.hypot(3.2, 5.0);
+    private static final double MAX_LAUNCH_ANGLE = Math.toRadians(35);
 
     private final Ball ball = new Ball(0, 0);
     private final Paddle paddle = new Paddle();
@@ -14,11 +15,11 @@ final class GameModel {
 
     private int score;
     private int lives = GameConfig.STARTING_LIVES;
-    private GameState state = GameState.READY;
+    private GameState state = GameState.RUNNING;
 
     GameModel() {
         createBricks();
-        resetBall();
+        startRound();
     }
 
     void update(boolean moveLeft, boolean moveRight) {
@@ -31,20 +32,11 @@ final class GameModel {
         }
     }
 
-    void serve() {
-        if (state == GameState.READY || state == GameState.AWAITING_SERVE) {
-            ball.setVelocity(BALL_START_VELOCITY_X, BALL_START_VELOCITY_Y);
-            state = GameState.RUNNING;
-        }
-    }
-
     void restart() {
         score = 0;
         lives = GameConfig.STARTING_LIVES;
-        state = GameState.READY;
-        paddle.reset();
         createBricks();
-        resetBall();
+        startRound();
     }
 
     private void updateBall() {
@@ -123,9 +115,20 @@ final class GameModel {
         if (lives <= 0) {
             state = GameState.LOST;
         } else {
-            state = GameState.AWAITING_SERVE;
-            resetBall();
+            startRound();
         }
+    }
+
+    private void startRound() {
+        paddle.reset();
+        resetBall();
+
+        double launchAngle = ThreadLocalRandom.current()
+                .nextDouble(-MAX_LAUNCH_ANGLE, MAX_LAUNCH_ANGLE);
+        double velocityX = Math.sin(launchAngle) * BALL_START_SPEED;
+        double velocityY = -Math.cos(launchAngle) * BALL_START_SPEED;
+        ball.setVelocity(velocityX, velocityY);
+        state = GameState.RUNNING;
     }
 
     private void createBricks() {
