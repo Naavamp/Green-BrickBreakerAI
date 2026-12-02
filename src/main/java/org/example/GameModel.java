@@ -3,21 +3,29 @@ package org.example;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Random;
 
 final class GameModel {
     private static final double BALL_START_SPEED = Math.hypot(3.2, 5.0);
     private static final double MAX_LAUNCH_ANGLE = Math.toRadians(35);
 
+    private final Random random;
     private final Ball ball = new Ball(0, 0);
-    private final Paddle paddle = new Paddle();
+    private final Paddle paddle;
     private final List<Brick> bricks = new ArrayList<>();
 
     private int score;
+    private int consecutivePaddleHits;
     private int lives = GameConfig.STARTING_LIVES;
     private GameState state = GameState.RUNNING;
 
     GameModel() {
+        this(new Random());
+    }
+
+    GameModel(Random random) {
+        this.random = random;
+        paddle = new Paddle(random);
         createBricks();
         startRound();
     }
@@ -34,6 +42,7 @@ final class GameModel {
 
     void restart() {
         score = 0;
+        consecutivePaddleHits = 0;
         lives = GameConfig.STARTING_LIVES;
         createBricks();
         startRound();
@@ -79,6 +88,10 @@ final class GameModel {
         if (movingDown && crossedPaddle && overlapsPaddle) {
             ball.bounceFromPaddle(paddle.getX(), paddle.getWidth());
             ball.setPosition(ballX, paddleY - GameConfig.BALL_SIZE);
+            consecutivePaddleHits++;
+            if (consecutivePaddleHits <= GameConfig.MAX_SCORED_PADDLE_HITS) {
+                score += GameConfig.SCORE_PER_PADDLE_HIT;
+            }
         }
     }
 
@@ -99,6 +112,7 @@ final class GameModel {
 
             bricks.remove(index);
             score += GameConfig.SCORE_PER_BRICK;
+            consecutivePaddleHits = 0;
             if (bricks.isEmpty()) {
                 state = GameState.WON;
             }
@@ -123,8 +137,7 @@ final class GameModel {
         paddle.reset();
         resetBall();
 
-        double launchAngle = ThreadLocalRandom.current()
-                .nextDouble(-MAX_LAUNCH_ANGLE, MAX_LAUNCH_ANGLE);
+        double launchAngle = random.nextDouble(-MAX_LAUNCH_ANGLE, MAX_LAUNCH_ANGLE);
         double velocityX = Math.sin(launchAngle) * BALL_START_SPEED;
         double velocityY = -Math.cos(launchAngle) * BALL_START_SPEED;
         ball.setVelocity(velocityX, velocityY);
@@ -174,6 +187,10 @@ final class GameModel {
 
     int getLives() {
         return lives;
+    }
+
+    int getConsecutivePaddleHits() {
+        return consecutivePaddleHits;
     }
 
     GameState getState() {
