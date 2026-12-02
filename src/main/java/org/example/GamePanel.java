@@ -1,0 +1,193 @@
+package org.example;
+
+import javax.swing.AbstractAction;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.Timer;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.event.ActionEvent;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
+
+final class GamePanel extends JPanel {
+    private final GameModel model = new GameModel();
+    private boolean leftPressed;
+    private boolean rightPressed;
+
+    GamePanel() {
+        setPreferredSize(new java.awt.Dimension(GameConfig.WIDTH, GameConfig.HEIGHT));
+        setFocusable(true);
+        installControls();
+        new Timer(16, event -> {
+            model.update(leftPressed, rightPressed);
+            repaint();
+        }).start();
+    }
+
+    private void installControls() {
+        bind("pressed LEFT", "left-pressed", () -> leftPressed = true);
+        bind("released LEFT", "left-released", () -> leftPressed = false);
+        bind("pressed RIGHT", "right-pressed", () -> rightPressed = true);
+        bind("released RIGHT", "right-released", () -> rightPressed = false);
+        bind("pressed SPACE", "serve", model::serve);
+        bind("pressed ENTER", "enter", model::serve);
+        bind("pressed R", "restart", model::restart);
+    }
+
+    private void bind(String keyStroke, String name, Runnable action) {
+        getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyStroke), name);
+        getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                action.run();
+            }
+        });
+    }
+
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        Graphics2D g = (Graphics2D) graphics.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        paintBackground(g);
+        paintHud(g);
+        paintArena(g);
+        paintBricks(g);
+        paintPaddle(g);
+        paintBall(g);
+        paintOverlay(g);
+        g.dispose();
+    }
+
+    private void paintBackground(Graphics2D g) {
+        g.setPaint(new GradientPaint(0, 0, new Color(18, 24, 48),
+                GameConfig.WIDTH, GameConfig.HEIGHT, new Color(30, 36, 68)));
+        g.fillRect(0, 0, GameConfig.WIDTH, GameConfig.HEIGHT);
+        g.setColor(new Color(255, 255, 255, 12));
+        for (int i = 0; i < 36; i++) {
+            int x = (i * 193 + 37) % GameConfig.WIDTH;
+            int y = (i * 127 + 21) % GameConfig.HEIGHT;
+            g.fill(new Ellipse2D.Double(x, y, 2, 2));
+        }
+    }
+
+    private void paintHud(Graphics2D g) {
+        g.setFont(new Font("SansSerif", Font.BOLD, 22));
+        g.setColor(Color.WHITE);
+        g.drawString("BRICK BREAKER", GameConfig.ARENA_LEFT, 43);
+        g.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        g.setColor(new Color(185, 194, 221));
+        g.drawString("ARROWS TO MOVE  ·  SPACE TO SERVE  ·  R TO RESTART",
+                GameConfig.ARENA_LEFT, 66);
+
+        drawStat(g, "SCORE", String.format("%04d", model.getScore()), 645);
+        drawStat(g, "LIVES", "\u2665  ".repeat(model.getLives()).trim(), 775);
+    }
+
+    private void drawStat(Graphics2D g, String label, String value, int x) {
+        g.setFont(new Font("SansSerif", Font.BOLD, 10));
+        g.setColor(new Color(157, 170, 207));
+        g.drawString(label, x, 29);
+        g.setFont(new Font("SansSerif", Font.BOLD, 17));
+        g.setColor(Color.WHITE);
+        g.drawString(value, x, 52);
+    }
+
+    private void paintArena(Graphics2D g) {
+        int x = GameConfig.ARENA_LEFT - 12;
+        int y = GameConfig.ARENA_TOP - 18;
+        int width = GameConfig.ARENA_RIGHT - GameConfig.ARENA_LEFT + 24;
+        int height = GameConfig.ARENA_BOTTOM - GameConfig.ARENA_TOP + 44;
+        g.setColor(new Color(9, 14, 33, 155));
+        g.fill(new RoundRectangle2D.Double(x, y, width, height, 18, 18));
+        g.setColor(new Color(125, 145, 198, 70));
+        g.setStroke(new BasicStroke(1));
+        g.draw(new RoundRectangle2D.Double(x, y, width, height, 18, 18));
+    }
+
+    private void paintBricks(Graphics2D g) {
+        for (Brick brick : model.getBricks()) {
+            Color color = brick.getColor();
+            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 55));
+            g.fill(new RoundRectangle2D.Double(brick.getX(), brick.getY() + 3,
+                    brick.getWidth(), brick.getHeight(), 9, 9));
+            g.setPaint(new GradientPaint((float) brick.getX(), (float) brick.getY(),
+                    color.brighter(), (float) brick.getX(),
+                    (float) (brick.getY() + brick.getHeight()), color));
+            g.fill(new RoundRectangle2D.Double(brick.getX(), brick.getY(),
+                    brick.getWidth(), brick.getHeight(), 9, 9));
+        }
+    }
+
+    private void paintPaddle(Graphics2D g) {
+        Paddle paddle = model.getPaddle();
+        double x = paddle.getX();
+        double y = paddle.getY();
+        g.setColor(new Color(97, 161, 255, 70));
+        g.fill(new RoundRectangle2D.Double(x - 4, y - 3,
+                paddle.getWidth() + 8, paddle.getHeight() + 8, 15, 15));
+        g.setPaint(new GradientPaint((float) x, (float) y, new Color(145, 196, 255),
+                (float) x, (float) (y + paddle.getHeight()), new Color(69, 130, 255)));
+        g.fill(new RoundRectangle2D.Double(x, y,
+                paddle.getWidth(), paddle.getHeight(), 12, 12));
+    }
+
+    private void paintBall(Graphics2D g) {
+        Ball ball = model.getBall();
+        double x = ball.getX();
+        double y = ball.getY();
+        g.setColor(new Color(255, 255, 255, 45));
+        g.fill(new Ellipse2D.Double(x - 5, y - 5,
+                GameConfig.BALL_SIZE + 10, GameConfig.BALL_SIZE + 10));
+        g.setColor(Color.WHITE);
+        g.fill(new Ellipse2D.Double(x, y, GameConfig.BALL_SIZE, GameConfig.BALL_SIZE));
+    }
+
+    private void paintOverlay(Graphics2D g) {
+        String title;
+        String message;
+        switch (model.getState()) {
+            case RUNNING:
+                return;
+            case WON:
+                title = "YOU CLEARED THE BOARD!";
+                message = "Press R to play again";
+                break;
+            case LOST:
+                title = "GAME OVER";
+                message = "Press R to try again";
+                break;
+            case AWAITING_SERVE:
+                title = "BALL LOST";
+                message = "Press SPACE to serve again";
+                break;
+            default:
+                title = "READY?";
+                message = "Press SPACE to start";
+        }
+
+        g.setColor(new Color(11, 16, 36, 185));
+        g.fill(new RoundRectangle2D.Double(235, 280, 430, 112, 22, 22));
+        g.setColor(new Color(117, 146, 214, 110));
+        g.draw(new RoundRectangle2D.Double(235, 280, 430, 112, 22, 22));
+
+        g.setFont(new Font("SansSerif", Font.BOLD, 24));
+        g.setColor(Color.WHITE);
+        drawCentered(g, title, GameConfig.WIDTH / 2, 326);
+        g.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        g.setColor(new Color(191, 202, 232));
+        drawCentered(g, message, GameConfig.WIDTH / 2, 359);
+    }
+
+    private void drawCentered(Graphics2D g, String text, int centerX, int y) {
+        FontMetrics metrics = g.getFontMetrics();
+        g.drawString(text, centerX - metrics.stringWidth(text) / 2, y);
+    }
+}
