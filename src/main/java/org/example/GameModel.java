@@ -126,6 +126,7 @@ final class GameModel {
         }
 
         lives--;
+        consecutivePaddleHits = 0;
         if (lives <= 0) {
             state = GameState.LOST;
         } else {
@@ -191,6 +192,10 @@ final class GameModel {
 
     int getConsecutivePaddleHits() {
         return consecutivePaddleHits;
+    }
+
+    int getBricksDestroyed() {
+        return GameConfig.BRICK_ROWS * GameConfig.BRICK_COLUMNS - bricks.size();
     }
 
     GameState getState() {

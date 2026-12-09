@@ -7,7 +7,7 @@ import org.neuroph.util.TransferFunctionType;
 import java.nio.file.Path;
 
 final class PaddleAI {
-    static final int INPUT_COUNT = 6;
+    static final int INPUT_COUNT = 7;
     static final int OUTPUT_COUNT = 3;
     static final int HIDDEN_NEURONS = 8;
     static final Path DEFAULT_MODEL_PATH = Path.of("build", "brick-breaker-best.nnet");
@@ -71,7 +71,8 @@ final class PaddleAI {
                         GameConfig.ARENA_RIGHT - GameConfig.PADDLE_WIDTH - GameConfig.ARENA_LEFT),
                 normalize(paddle.getY(), GameConfig.ARENA_TOP, arenaHeight),
                 clamp(ball.getVelocityX() / GameConfig.BALL_MAX_SPEED),
-                clamp(ball.getVelocityY() / GameConfig.BALL_MAX_SPEED));
+                clamp(ball.getVelocityY() / GameConfig.BALL_MAX_SPEED),
+                predictedLandingOffset(ball, paddle));
         network.calculate();
         double[] outputs = network.getOutput();
 
@@ -96,6 +97,34 @@ final class PaddleAI {
 
     private static double normalize(double value, double minimum, double range) {
         return clamp((value - minimum) / range);
+    }
+
+    private static double predictedLandingOffset(Ball ball, Paddle paddle) {
+        if (ball.getVelocityY() <= 0) {
+            return 0;
+        }
+
+        double targetY = paddle.getY() - GameConfig.BALL_SIZE;
+        double timeToPaddle = (targetY - ball.getY()) / ball.getVelocityY();
+        double predictedX = predictReflectedX(ball.getX(), ball.getVelocityX(), timeToPaddle);
+        double ballCenterX = predictedX + GameConfig.BALL_SIZE / 2.0;
+        double paddleCenterX = paddle.getX() + paddle.getWidth() / 2.0;
+        double halfArenaWidth = (GameConfig.ARENA_RIGHT - GameConfig.ARENA_LEFT) / 2.0;
+        return clamp((ballCenterX - paddleCenterX) / halfArenaWidth);
+    }
+
+    static double predictReflectedX(double x, double velocityX, double time) {
+        double minimumX = GameConfig.ARENA_LEFT;
+        double maximumX = GameConfig.ARENA_RIGHT - GameConfig.BALL_SIZE;
+        double range = maximumX - minimumX;
+        double reflectedPosition = (x + velocityX * time - minimumX) % (2 * range);
+        if (reflectedPosition < 0) {
+            reflectedPosition += 2 * range;
+        }
+        if (reflectedPosition > range) {
+            reflectedPosition = 2 * range - reflectedPosition;
+        }
+        return minimumX + reflectedPosition;
     }
 
     private static double clamp(double value) {

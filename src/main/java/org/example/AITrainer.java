@@ -10,13 +10,15 @@ import java.util.Random;
 
 final class AITrainer {
     private static final int POPULATION_SIZE = 1_000;
-    private static final int GENERATIONS = 60;
-    private static final int ELITE_COUNT = 20;
+    private static final int GENERATIONS = 100;
+    private static final int ELITE_COUNT = 10;
     private static final int TOURNAMENT_SIZE = 5;
     private static final int MAX_STEPS_PER_GAME = 25_000;
+    private static final long RANDOM_SEED = 0xB81C_BEA4L;
+    private static final long[] TRAINING_SEEDS = createSeeds(RANDOM_SEED, 8);
+    private static final long[] VALIDATION_SEEDS = createSeeds(RANDOM_SEED + 10_000, 20);
     private static final double MUTATION_RATE = 0.08;
     private static final double MUTATION_STRENGTH = 0.25;
-    private static final long RANDOM_SEED = 0xB81C_BEA4L;
 
     private final Random random;
     private final int populationSize;
@@ -63,18 +65,27 @@ final class AITrainer {
         Genome bestOverall = null;
 
         for (int generation = 0; generation < generations; generation++) {
-            long gameSeed = RANDOM_SEED + generation;
+            Genome generationBest = null;
+            Evaluation generationBestEvaluation = null;
             for (Genome genome : population) {
-                genome.fitness = evaluate(genome, gameSeed);
+                Evaluation evaluation = evaluate(genome, TRAINING_SEEDS);
+                genome.fitness = evaluation.fitness;
+                if (generationBest == null || genome.fitness > generationBest.fitness) {
+                    generationBest = genome;
+                    generationBestEvaluation = evaluation;
+                }
             }
-            population.sort(Comparator.comparingInt((Genome genome) -> genome.fitness).reversed());
+            population.sort(Comparator.comparingDouble((Genome genome) -> genome.fitness).reversed());
 
-            Genome generationBest = population.get(0);
             if (bestOverall == null || generationBest.fitness > bestOverall.fitness) {
                 bestOverall = generationBest.copy();
             }
-            System.out.printf("Generation %d/%d: best fitness %d (overall %d)%n",
-                    generation + 1, generations, generationBest.fitness, bestOverall.fitness);
+            System.out.printf("Generation %d/%d: best fitness %.1f (overall %.1f), "
+                            + "avg bricks %.2f, avg lives lost %.2f, %s%n",
+                    generation + 1, generations, generationBest.fitness, bestOverall.fitness,
+                    generationBestEvaluation.averageBricksDestroyed,
+                    generationBestEvaluation.averageLivesLost,
+                    generationBestEvaluation.actionDistribution());
 
             if (generation + 1 < generations) {
                 population = breedNextGeneration(population);
@@ -88,6 +99,11 @@ final class AITrainer {
         paddleAI.setWeights(bestOverall.weights);
         paddleAI.save(outputPath);
         System.out.println("Saved best agent to " + outputPath.toAbsolutePath());
+        Evaluation validation = evaluate(bestOverall, VALIDATION_SEEDS);
+        System.out.printf("Held-out evaluation: fitness %.1f, avg bricks %.2f, "
+                        + "avg lives lost %.2f, %s%n",
+                validation.fitness, validation.averageBricksDestroyed,
+                validation.averageLivesLost, validation.actionDistribution());
     }
 
     private List<Genome> createPopulation() {
@@ -102,19 +118,73 @@ final class AITrainer {
         return population;
     }
 
-    private int evaluate(Genome genome, long seed) {
+    private Evaluation evaluate(Genome genome, long[] seeds) {
         paddleAI.setWeights(genome.weights);
-        GameModel model = new GameModel(new Random(seed));
-        for (int step = 0; step < MAX_STEPS_PER_GAME; step++) {
-            if (model.getState() != GameState.RUNNING
-                    || model.getConsecutivePaddleHits() >= GameConfig.MAX_SCORED_PADDLE_HITS) {
-                break;
-            }
+        int totalFitness = 0;
+        int totalBricksDestroyed = 0;
+        int totalLivesLost = 0;
+        long[] actionCounts = new long[PaddleAI.Action.values().length];
+        long totalActions = 0;
+        for (long seed : seeds) {
+            GameModel model = new GameModel(new Random(seed));
+            for (int step = 0; step < MAX_STEPS_PER_GAME; step++) {
+                if (model.getState() != GameState.RUNNING) {
+                    break;
+                }
 
-            PaddleAI.Action action = paddleAI.chooseAction(model);
-            model.update(action == PaddleAI.Action.LEFT, action == PaddleAI.Action.RIGHT);
+                PaddleAI.Action action = paddleAI.chooseAction(model);
+                actionCounts[action.ordinal()]++;
+                totalActions++;
+                model.update(action == PaddleAI.Action.LEFT, action == PaddleAI.Action.RIGHT);
+            }
+            int bricksDestroyed = model.getBricksDestroyed();
+            int livesLost = GameConfig.STARTING_LIVES - model.getLives();
+            totalBricksDestroyed += bricksDestroyed;
+            totalLivesLost += livesLost;
+            totalFitness += calculateFitness(bricksDestroyed, livesLost);
         }
-        return model.getScore();
+        return new Evaluation(totalFitness / (double) seeds.length,
+                totalBricksDestroyed / (double) seeds.length,
+                totalLivesLost / (double) seeds.length, actionCounts, totalActions);
+    }
+
+    static int calculateFitness(int bricksDestroyed, int livesLost) {
+        return 100 * bricksDestroyed - 50 * livesLost;
+    }
+
+    private static long[] createSeeds(long firstSeed, int count) {
+        long[] seeds = new long[count];
+        for (int i = 0; i < count; i++) {
+            seeds[i] = firstSeed + i;
+        }
+        return seeds;
+    }
+
+    private static final class Evaluation {
+        private final double fitness;
+        private final double averageBricksDestroyed;
+        private final double averageLivesLost;
+        private final long[] actionCounts;
+        private final long totalActions;
+
+        private Evaluation(double fitness, double averageBricksDestroyed, double averageLivesLost,
+                           long[] actionCounts, long totalActions) {
+            this.fitness = fitness;
+            this.averageBricksDestroyed = averageBricksDestroyed;
+            this.averageLivesLost = averageLivesLost;
+            this.actionCounts = actionCounts;
+            this.totalActions = totalActions;
+        }
+
+        private String actionDistribution() {
+            return String.format("actions L/R/S %.1f%%/%.1f%%/%.1f%%",
+                    percentage(PaddleAI.Action.LEFT), percentage(PaddleAI.Action.RIGHT),
+                    percentage(PaddleAI.Action.STAY));
+        }
+
+        private double percentage(PaddleAI.Action action) {
+            return 100.0 * actionCounts[action.ordinal()] / totalActions;
+        }
     }
 
     private List<Genome> breedNextGeneration(List<Genome> rankedPopulation) {
@@ -161,7 +231,7 @@ final class AITrainer {
 
     private static final class Genome {
         private final double[] weights;
-        private int fitness;
+        private double fitness;
 
         private Genome(double[] weights) {
             this.weights = weights;

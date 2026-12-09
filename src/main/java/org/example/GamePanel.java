@@ -29,6 +29,16 @@ final class GamePanel extends JPanel {
         setPreferredSize(new java.awt.Dimension(GameConfig.WIDTH, GameConfig.HEIGHT));
         setFocusable(true);
         installControls();
+        if (Files.isRegularFile(PaddleAI.DEFAULT_MODEL_PATH)) {
+            try {
+                paddleAI = PaddleAI.load(PaddleAI.DEFAULT_MODEL_PATH);
+                aiEnabled = true;
+            } catch (RuntimeException exception) {
+                JOptionPane.showMessageDialog(this,
+                        "Could not load the AI model: " + exception.getMessage(),
+                        "AI model error", JOptionPane.ERROR_MESSAGE);
+            }
+        }
         new Timer(16, event -> {
             if (aiEnabled) {
                 PaddleAI.Action action = paddleAI.chooseAction(model);
@@ -50,7 +60,7 @@ final class GamePanel extends JPanel {
     }
 
     private void toggleAI() {
-        if (paddleAI == null) {
+        if (!aiEnabled) {
             if (!Files.isRegularFile(PaddleAI.DEFAULT_MODEL_PATH)) {
                 JOptionPane.showMessageDialog(this,
                         "Train an agent first with .\\gradlew.bat trainAI.",
