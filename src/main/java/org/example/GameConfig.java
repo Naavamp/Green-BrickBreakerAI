@@ -16,8 +16,11 @@ final class GameConfig {
     static final int PADDLE_WIDTH = 112;
     static final int PADDLE_HEIGHT = 14;
     static final int BALL_SIZE = 14;
+    static final double BALL_MAX_SPEED = 7.5;
     static final int STARTING_LIVES = 3;
-    static final int SCORE_PER_BRICK = 10;
+    static final int SCORE_PER_BRICK = 100;
+    static final int SCORE_PER_PADDLE_HIT = 10;
+    static final int MAX_SCORED_PADDLE_HITS = 5;
 
     static final Color[] BRICK_COLORS = {
             new Color(255, 104, 119),

@@ -3,22 +3,31 @@ package org.example;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 final class GameModel {
-    private static final double BALL_START_VELOCITY_X = 3.2;
-    private static final double BALL_START_VELOCITY_Y = -5.0;
+    private static final double BALL_START_SPEED = Math.hypot(3.2, 5.0);
+    private static final double MAX_LAUNCH_ANGLE = Math.toRadians(35);
 
+    private final Random random;
     private final Ball ball = new Ball(0, 0);
-    private final Paddle paddle = new Paddle();
+    private final Paddle paddle;
     private final List<Brick> bricks = new ArrayList<>();
 
     private int score;
+    private int consecutivePaddleHits;
     private int lives = GameConfig.STARTING_LIVES;
-    private GameState state = GameState.READY;
+    private GameState state = GameState.RUNNING;
 
     GameModel() {
+        this(new Random());
+    }
+
+    GameModel(Random random) {
+        this.random = random;
+        paddle = new Paddle(random);
         createBricks();
-        resetBall();
+        startRound();
     }
 
     void update(boolean moveLeft, boolean moveRight) {
@@ -31,20 +40,12 @@ final class GameModel {
         }
     }
 
-    void serve() {
-        if (state == GameState.READY || state == GameState.AWAITING_SERVE) {
-            ball.setVelocity(BALL_START_VELOCITY_X, BALL_START_VELOCITY_Y);
-            state = GameState.RUNNING;
-        }
-    }
-
     void restart() {
         score = 0;
+        consecutivePaddleHits = 0;
         lives = GameConfig.STARTING_LIVES;
-        state = GameState.READY;
-        paddle.reset();
         createBricks();
-        resetBall();
+        startRound();
     }
 
     private void updateBall() {
@@ -87,6 +88,10 @@ final class GameModel {
         if (movingDown && crossedPaddle && overlapsPaddle) {
             ball.bounceFromPaddle(paddle.getX(), paddle.getWidth());
             ball.setPosition(ballX, paddleY - GameConfig.BALL_SIZE);
+            consecutivePaddleHits++;
+            if (consecutivePaddleHits <= GameConfig.MAX_SCORED_PADDLE_HITS) {
+                score += GameConfig.SCORE_PER_PADDLE_HIT;
+            }
         }
     }
 
@@ -107,6 +112,7 @@ final class GameModel {
 
             bricks.remove(index);
             score += GameConfig.SCORE_PER_BRICK;
+            consecutivePaddleHits = 0;
             if (bricks.isEmpty()) {
                 state = GameState.WON;
             }
@@ -120,12 +126,23 @@ final class GameModel {
         }
 
         lives--;
+        consecutivePaddleHits = 0;
         if (lives <= 0) {
             state = GameState.LOST;
         } else {
-            state = GameState.AWAITING_SERVE;
-            resetBall();
+            startRound();
         }
+    }
+
+    private void startRound() {
+        paddle.reset();
+        resetBall();
+
+        double launchAngle = random.nextDouble(-MAX_LAUNCH_ANGLE, MAX_LAUNCH_ANGLE);
+        double velocityX = Math.sin(launchAngle) * BALL_START_SPEED;
+        double velocityY = -Math.cos(launchAngle) * BALL_START_SPEED;
+        ball.setVelocity(velocityX, velocityY);
+        state = GameState.RUNNING;
     }
 
     private void createBricks() {
@@ -171,6 +188,14 @@ final class GameModel {
 
     int getLives() {
         return lives;
+    }
+
+    int getConsecutivePaddleHits() {
+        return consecutivePaddleHits;
+    }
+
+    int getBricksDestroyed() {
+        return GameConfig.BRICK_ROWS * GameConfig.BRICK_COLUMNS - bricks.size();
     }
 
     GameState getState() {

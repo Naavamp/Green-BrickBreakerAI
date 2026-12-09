@@ -1,6 +1,7 @@
 package org.example;
 
 import javax.swing.AbstractAction;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
@@ -15,18 +16,36 @@ import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
+import java.nio.file.Files;
 
 final class GamePanel extends JPanel {
     private final GameModel model = new GameModel();
     private boolean leftPressed;
     private boolean rightPressed;
+    private boolean aiEnabled;
+    private PaddleAI paddleAI;
 
     GamePanel() {
         setPreferredSize(new java.awt.Dimension(GameConfig.WIDTH, GameConfig.HEIGHT));
         setFocusable(true);
         installControls();
+        if (Files.isRegularFile(PaddleAI.DEFAULT_MODEL_PATH)) {
+            try {
+                paddleAI = PaddleAI.load(PaddleAI.DEFAULT_MODEL_PATH);
+                aiEnabled = true;
+            } catch (RuntimeException exception) {
+                JOptionPane.showMessageDialog(this,
+                        "Could not load the AI model: " + exception.getMessage(),
+                        "AI model error", JOptionPane.ERROR_MESSAGE);
+            }
+        }
         new Timer(16, event -> {
-            model.update(leftPressed, rightPressed);
+            if (aiEnabled) {
+                PaddleAI.Action action = paddleAI.chooseAction(model);
+                model.update(action == PaddleAI.Action.LEFT, action == PaddleAI.Action.RIGHT);
+            } else {
+                model.update(leftPressed, rightPressed);
+            }
             repaint();
         }).start();
     }
@@ -36,9 +55,30 @@ final class GamePanel extends JPanel {
         bind("released LEFT", "left-released", () -> leftPressed = false);
         bind("pressed RIGHT", "right-pressed", () -> rightPressed = true);
         bind("released RIGHT", "right-released", () -> rightPressed = false);
-        bind("pressed SPACE", "serve", model::serve);
-        bind("pressed ENTER", "enter", model::serve);
         bind("pressed R", "restart", model::restart);
+        bind("pressed A", "toggle-ai", this::toggleAI);
+    }
+
+    private void toggleAI() {
+        if (!aiEnabled) {
+            if (!Files.isRegularFile(PaddleAI.DEFAULT_MODEL_PATH)) {
+                JOptionPane.showMessageDialog(this,
+                        "Train an agent first with .\\gradlew.bat trainAI.",
+                        "AI model not found", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            try {
+                paddleAI = PaddleAI.load(PaddleAI.DEFAULT_MODEL_PATH);
+            } catch (RuntimeException exception) {
+                JOptionPane.showMessageDialog(this,
+                        "Could not load the AI model: " + exception.getMessage(),
+                        "AI model error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+        }
+        aiEnabled = !aiEnabled;
+        leftPressed = false;
+        rightPressed = false;
     }
 
     private void bind(String keyStroke, String name, Runnable action) {
@@ -59,6 +99,7 @@ final class GamePanel extends JPanel {
         paintBackground(g);
         paintHud(g);
         paintArena(g);
+        paintAIStatus(g);
         paintBricks(g);
         paintPaddle(g);
         paintBall(g);
@@ -84,11 +125,30 @@ final class GamePanel extends JPanel {
         g.drawString("BRICK BREAKER", GameConfig.ARENA_LEFT, 43);
         g.setFont(new Font("SansSerif", Font.PLAIN, 12));
         g.setColor(new Color(185, 194, 221));
-        g.drawString("ARROWS TO MOVE  ·  SPACE TO SERVE  ·  R TO RESTART",
+        g.drawString("ARROWS TO MOVE  ·  A: " + (aiEnabled ? "AI ON" : "AI OFF")
+                        + "  ·  R TO RESTART",
                 GameConfig.ARENA_LEFT, 66);
 
         drawStat(g, "SCORE", String.format("%04d", model.getScore()), 645);
         drawStat(g, "LIVES", "\u2665  ".repeat(model.getLives()).trim(), 775);
+    }
+
+    private void paintAIStatus(Graphics2D g) {
+        if (!aiEnabled || paddleAI == null) {
+            return;
+        }
+
+        PaddleAI.Action action = paddleAI.getLastAction();
+        if (action == null) {
+            return;
+        }
+
+        double[] outputs = paddleAI.getLastOutputs();
+        g.setFont(new Font("Monospaced", Font.BOLD, 11));
+        g.setColor(new Color(168, 218, 255));
+        g.drawString(String.format("AI: %-5s | LEFT %.3f  RIGHT %.3f  STAY %.3f",
+                action, outputs[0], outputs[1], outputs[2]),
+                GameConfig.ARENA_LEFT, GameConfig.ARENA_TOP - 3);
     }
 
     private void drawStat(Graphics2D g, String label, String value, int x) {
@@ -164,13 +224,8 @@ final class GamePanel extends JPanel {
                 title = "GAME OVER";
                 message = "Press R to try again";
                 break;
-            case AWAITING_SERVE:
-                title = "BALL LOST";
-                message = "Press SPACE to serve again";
-                break;
             default:
-                title = "READY?";
-                message = "Press SPACE to start";
+                return;
         }
 
         g.setColor(new Color(11, 16, 36, 185));
