@@ -5,8 +5,37 @@ import org.junit.jupiter.api.Test;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameModelTest {
+    @Test
+    void createsRandomBrickCountWithinConfiguredRange() {
+        GameModel model = new GameModel(new Random(1));
+
+        assertTrue(model.getBricks().size() >= GameConfig.MIN_BRICKS_PER_GAME);
+        assertTrue(model.getBricks().size() <= GameConfig.MAX_BRICKS_PER_GAME);
+        assertEquals(0, model.getBricksDestroyed());
+        assertEquals(1, model.getTargetSelections());
+    }
+
+    @Test
+    void hittingHighlightedTargetAwardsBonusAndSelectsAnotherTarget() {
+        GameModel model = new GameModel(new Random(1));
+        Brick target = model.getTargetBrick();
+        Ball ball = model.getBall();
+        ball.setPosition(target.getX() + 1, target.getY() + 1);
+        ball.setVelocity(0, 0);
+
+        model.update(false, false);
+
+        assertEquals(1, model.getTargetBricksHit());
+        assertEquals(2, model.getTargetSelections());
+        assertEquals(GameConfig.SCORE_PER_BRICK + GameConfig.SCORE_PER_TARGET_BRICK_BONUS,
+                model.getScore());
+        assertNotSame(target, model.getTargetBrick());
+    }
+
     @Test
     void brickHitResetsConsecutivePaddleHits() {
         GameModel model = new GameModel(new Random(1));

@@ -183,6 +183,17 @@ final class GamePanel extends JPanel {
                     (float) (brick.getY() + brick.getHeight()), color));
             g.fill(new RoundRectangle2D.Double(brick.getX(), brick.getY(),
                     brick.getWidth(), brick.getHeight(), 9, 9));
+            if (brick == model.getTargetBrick()) {
+                g.setColor(new Color(255, 242, 125, 55));
+                g.fill(new RoundRectangle2D.Double(brick.getX() - 5, brick.getY() - 5,
+                        brick.getWidth() + 10, brick.getHeight() + 10, 13, 13));
+                g.setColor(new Color(255, 250, 190));
+                g.setStroke(new BasicStroke(3));
+                g.draw(new RoundRectangle2D.Double(brick.getX() - 3, brick.getY() - 3,
+                        brick.getWidth() + 6, brick.getHeight() + 6, 12, 12));
+                g.setFont(new Font("SansSerif", Font.BOLD, 9));
+                g.drawString("AIM", (float) brick.getX() + 5, (float) brick.getY() - 5);
+            }
         }
     }
 

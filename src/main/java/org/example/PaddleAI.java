@@ -5,9 +5,13 @@ import org.neuroph.nnet.MultiLayerPerceptron;
 import org.neuroph.util.TransferFunctionType;
 
 import java.nio.file.Path;
+import java.util.Random;
 
 final class PaddleAI {
-    static final int INPUT_COUNT = 7;
+    static final int BALL_X_INPUT = 0;
+    static final int PADDLE_X_INPUT = 1;
+    static final int TARGET_ANGLE_INPUT = 2;
+    static final int INPUT_COUNT = 3;
     static final int OUTPUT_COUNT = 3;
     static final int HIDDEN_NEURONS = 8;
     static final Path DEFAULT_MODEL_PATH = Path.of("build", "brick-breaker-best.nnet");
@@ -19,12 +23,14 @@ final class PaddleAI {
     }
 
     private final NeuralNetwork<?> network;
+    private Random tieBreakRandom = new Random();
     private Action lastAction;
     private double[] lastOutputs = new double[OUTPUT_COUNT];
 
     private PaddleAI(NeuralNetwork<?> network) {
         if (network.getInputsCount() != INPUT_COUNT || network.getOutputsCount() != OUTPUT_COUNT) {
-            throw new IllegalArgumentException("The paddle model must have 6 inputs and 3 outputs.");
+            throw new IllegalArgumentException("The paddle model must have " + INPUT_COUNT
+                    + " inputs and " + OUTPUT_COUNT + " outputs.");
         }
         this.network = network;
     }
@@ -59,32 +65,30 @@ final class PaddleAI {
     }
 
     Action chooseAction(GameModel model) {
-        Ball ball = model.getBall();
-        Paddle paddle = model.getPaddle();
-        double arenaWidth = GameConfig.ARENA_RIGHT - GameConfig.ARENA_LEFT;
-        double arenaHeight = GameConfig.ARENA_BOTTOM - GameConfig.ARENA_TOP;
-
-        network.setInput(
-                normalize(ball.getX(), GameConfig.ARENA_LEFT, arenaWidth),
-                normalize(ball.getY(), GameConfig.ARENA_TOP, arenaHeight),
-                normalize(paddle.getX(), GameConfig.ARENA_LEFT,
-                        GameConfig.ARENA_RIGHT - GameConfig.PADDLE_WIDTH - GameConfig.ARENA_LEFT),
-                normalize(paddle.getY(), GameConfig.ARENA_TOP, arenaHeight),
-                clamp(ball.getVelocityX() / GameConfig.BALL_MAX_SPEED),
-                clamp(ball.getVelocityY() / GameConfig.BALL_MAX_SPEED),
-                predictedLandingOffset(ball, paddle));
+        network.setInput(observe(model));
         network.calculate();
         double[] outputs = network.getOutput();
 
-        int bestIndex = 2;
-        for (int i = 0; i < outputs.length; i++) {
+        int bestIndex = 0;
+        int tiedBestCount = 1;
+        for (int i = 1; i < outputs.length; i++) {
             if (outputs[i] > outputs[bestIndex]) {
                 bestIndex = i;
+                tiedBestCount = 1;
+            } else if (outputs[i] == outputs[bestIndex]) {
+                tiedBestCount++;
+                if (tieBreakRandom.nextInt(tiedBestCount) == 0) {
+                    bestIndex = i;
+                }
             }
         }
         lastOutputs = outputs.clone();
         lastAction = Action.values()[bestIndex];
         return lastAction;
+    }
+
+    void setTieBreakSeed(long seed) {
+        tieBreakRandom = new Random(seed);
     }
 
     Action getLastAction() {
@@ -95,39 +99,35 @@ final class PaddleAI {
         return lastOutputs.clone();
     }
 
-    private static double normalize(double value, double minimum, double range) {
-        return clamp((value - minimum) / range);
-    }
-
-    private static double predictedLandingOffset(Ball ball, Paddle paddle) {
-        if (ball.getVelocityY() <= 0) {
-            return 0;
-        }
-
-        double targetY = paddle.getY() - GameConfig.BALL_SIZE;
-        double timeToPaddle = (targetY - ball.getY()) / ball.getVelocityY();
-        double predictedX = predictReflectedX(ball.getX(), ball.getVelocityX(), timeToPaddle);
-        double ballCenterX = predictedX + GameConfig.BALL_SIZE / 2.0;
+    static double[] observe(GameModel model) {
+        Ball ball = model.getBall();
+        Paddle paddle = model.getPaddle();
+        double[] observation = new double[INPUT_COUNT];
+        double ballCenterX = ball.getX() + GameConfig.BALL_SIZE / 2.0;
         double paddleCenterX = paddle.getX() + paddle.getWidth() / 2.0;
-        double halfArenaWidth = (GameConfig.ARENA_RIGHT - GameConfig.ARENA_LEFT) / 2.0;
-        return clamp((ballCenterX - paddleCenterX) / halfArenaWidth);
+        observation[BALL_X_INPUT] = normalize(ballCenterX,
+                GameConfig.ARENA_LEFT + GameConfig.BALL_SIZE / 2.0,
+                GameConfig.ARENA_RIGHT - GameConfig.BALL_SIZE / 2.0
+                        - (GameConfig.ARENA_LEFT + GameConfig.BALL_SIZE / 2.0));
+        observation[PADDLE_X_INPUT] = normalize(paddleCenterX,
+                GameConfig.ARENA_LEFT + paddle.getWidth() / 2.0,
+                GameConfig.ARENA_RIGHT - paddle.getWidth() / 2.0
+                        - (GameConfig.ARENA_LEFT + paddle.getWidth() / 2.0));
+        Brick target = model.getTargetBrick();
+        if (target != null) {
+            double targetCenterX = target.getX() + target.getWidth() / 2.0;
+            double targetCenterY = target.getY() + target.getHeight() / 2.0;
+            double paddleCenterY = paddle.getY() + paddle.getHeight() / 2.0;
+            double angle = Math.atan2(targetCenterY - paddleCenterY,
+                    targetCenterX - paddleCenterX);
+            observation[TARGET_ANGLE_INPUT] = (angle + Math.PI) / (2 * Math.PI);
+        } else {
+            observation[TARGET_ANGLE_INPUT] = 0.5;
+        }
+        return observation;
     }
 
-    static double predictReflectedX(double x, double velocityX, double time) {
-        double minimumX = GameConfig.ARENA_LEFT;
-        double maximumX = GameConfig.ARENA_RIGHT - GameConfig.BALL_SIZE;
-        double range = maximumX - minimumX;
-        double reflectedPosition = (x + velocityX * time - minimumX) % (2 * range);
-        if (reflectedPosition < 0) {
-            reflectedPosition += 2 * range;
-        }
-        if (reflectedPosition > range) {
-            reflectedPosition = 2 * range - reflectedPosition;
-        }
-        return minimumX + reflectedPosition;
-    }
-
-    private static double clamp(double value) {
-        return Math.max(-1, Math.min(1, value));
+    private static double normalize(double value, double minimum, double range) {
+        return Math.max(0, Math.min(1, (value - minimum) / range));
     }
 }

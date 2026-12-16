@@ -11,6 +11,8 @@ final class GameConfig {
     static final int ARENA_BOTTOM = HEIGHT - 44;
     static final int BRICK_ROWS = 5;
     static final int BRICK_COLUMNS = 10;
+    static final int MIN_BRICKS_PER_GAME = 25;
+    static final int MAX_BRICKS_PER_GAME = BRICK_ROWS * BRICK_COLUMNS;
     static final int BRICK_GAP = 7;
     static final int BRICK_HEIGHT = 24;
     static final int PADDLE_WIDTH = 112;
@@ -19,6 +21,7 @@ final class GameConfig {
     static final double BALL_MAX_SPEED = 7.5;
     static final int STARTING_LIVES = 3;
     static final int SCORE_PER_BRICK = 100;
+    static final int SCORE_PER_TARGET_BRICK_BONUS = 200;
     static final int SCORE_PER_PADDLE_HIT = 10;
     static final int MAX_SCORED_PADDLE_HITS = 5;
 

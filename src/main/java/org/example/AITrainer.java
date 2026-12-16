@@ -14,9 +14,20 @@ final class AITrainer {
     private static final int ELITE_COUNT = 10;
     private static final int TOURNAMENT_SIZE = 5;
     private static final int MAX_STEPS_PER_GAME = 25_000;
+    private static final double BOARD_PROGRESS_WEIGHT = 100;
+    private static final double TARGET_HIT_PROGRESS_WEIGHT = 200;
+    private static final double TARGET_HIT_RATE_WEIGHT = 50;
+    private static final int PADDLE_RETURN_REWARD = 10;
+    private static final int MAX_PADDLE_RETURN_REWARD = 100;
+    private static final int BOARD_WIN_BONUS = 500;
+    private static final int LIFE_LOSS_PENALTY = 50;
     private static final long RANDOM_SEED = 0xB81C_BEA4L;
-    private static final long[] TRAINING_SEEDS = createSeeds(RANDOM_SEED, 8);
-    private static final long[] VALIDATION_SEEDS = createSeeds(RANDOM_SEED + 10_000, 20);
+    private static final int TRAINING_SCENARIO_COUNT = 64;
+    private static final int VALIDATION_SCENARIO_COUNT = 40;
+    private static final long[] TRAINING_SEEDS =
+            createSeeds(RANDOM_SEED, TRAINING_SCENARIO_COUNT);
+    private static final long[] VALIDATION_SEEDS =
+            createSeeds(RANDOM_SEED + 10_000, VALIDATION_SCENARIO_COUNT);
     private static final double MUTATION_RATE = 0.08;
     private static final double MUTATION_STRENGTH = 0.25;
 
@@ -61,6 +72,8 @@ final class AITrainer {
     }
 
     private void train() throws Exception {
+        System.out.printf("Training on %d fixed scenarios; held-out evaluation uses %d separate scenarios.%n",
+                TRAINING_SCENARIO_COUNT, VALIDATION_SCENARIO_COUNT);
         List<Genome> population = createPopulation();
         Genome bestOverall = null;
 
@@ -80,10 +93,15 @@ final class AITrainer {
             if (bestOverall == null || generationBest.fitness > bestOverall.fitness) {
                 bestOverall = generationBest.copy();
             }
-            System.out.printf("Generation %d/%d: best fitness %.1f (overall %.1f), "
-                            + "avg bricks %.2f, avg lives lost %.2f, %s%n",
+            System.out.printf("Generation %d/%d: best %.1f (overall %.1f), "
+                            + "avg bricks %.2f, avg targets %.2f, avg board progress %.1f%%, "
+                            + "target hit rate %.1f%%, wins %.1f%%, lives lost %.2f, %s%n",
                     generation + 1, generations, generationBest.fitness, bestOverall.fitness,
                     generationBestEvaluation.averageBricksDestroyed,
+                    generationBestEvaluation.averageTargetBricksHit,
+                    generationBestEvaluation.averageBoardClearedPercent,
+                    generationBestEvaluation.targetHitRate * 100,
+                    generationBestEvaluation.boardClearRate * 100,
                     generationBestEvaluation.averageLivesLost,
                     generationBestEvaluation.actionDistribution());
 
@@ -101,8 +119,12 @@ final class AITrainer {
         System.out.println("Saved best agent to " + outputPath.toAbsolutePath());
         Evaluation validation = evaluate(bestOverall, VALIDATION_SEEDS);
         System.out.printf("Held-out evaluation: fitness %.1f, avg bricks %.2f, "
-                        + "avg lives lost %.2f, %s%n",
+                        + "avg targets %.2f, avg board progress %.1f%%, target hit rate %.1f%%, "
+                        + "wins %.1f%%, lives lost %.2f, %s%n",
                 validation.fitness, validation.averageBricksDestroyed,
+                validation.averageTargetBricksHit,
+                validation.averageBoardClearedPercent, validation.targetHitRate * 100,
+                validation.boardClearRate * 100,
                 validation.averageLivesLost, validation.actionDistribution());
     }
 
@@ -120,12 +142,17 @@ final class AITrainer {
 
     private Evaluation evaluate(Genome genome, long[] seeds) {
         paddleAI.setWeights(genome.weights);
-        int totalFitness = 0;
+        double totalFitness = 0;
         int totalBricksDestroyed = 0;
+        int totalTargetBricksHit = 0;
         int totalLivesLost = 0;
+        int totalBoardClears = 0;
+        double totalBoardClearedPercent = 0;
+        double totalTargetHitRate = 0;
         long[] actionCounts = new long[PaddleAI.Action.values().length];
         long totalActions = 0;
         for (long seed : seeds) {
+            paddleAI.setTieBreakSeed(seed);
             GameModel model = new GameModel(new Random(seed));
             for (int step = 0; step < MAX_STEPS_PER_GAME; step++) {
                 if (model.getState() != GameState.RUNNING) {
@@ -138,18 +165,44 @@ final class AITrainer {
                 model.update(action == PaddleAI.Action.LEFT, action == PaddleAI.Action.RIGHT);
             }
             int bricksDestroyed = model.getBricksDestroyed();
+            int targetBricksHit = model.getTargetBricksHit();
+            int targetSelections = model.getTargetSelections();
             int livesLost = GameConfig.STARTING_LIVES - model.getLives();
+            double boardProgress = bricksDestroyed / (double) model.getInitialBrickCount();
+            double targetHitProgress = targetBricksHit / (double) model.getInitialBrickCount();
+            double targetHitRate = targetSelections == 0 ? 0
+                    : targetBricksHit / (double) targetSelections;
+            boolean won = model.getState() == GameState.WON;
             totalBricksDestroyed += bricksDestroyed;
+            totalTargetBricksHit += targetBricksHit;
             totalLivesLost += livesLost;
-            totalFitness += calculateFitness(bricksDestroyed, livesLost);
+            if (won) {
+                totalBoardClears++;
+            }
+            totalBoardClearedPercent += 100.0 * bricksDestroyed
+                    / model.getInitialBrickCount();
+            totalTargetHitRate += targetHitRate;
+            totalFitness += calculateFitness(boardProgress, targetHitProgress,
+                    targetHitRate, model.getTotalPaddleHits(), won, livesLost);
         }
         return new Evaluation(totalFitness / (double) seeds.length,
                 totalBricksDestroyed / (double) seeds.length,
-                totalLivesLost / (double) seeds.length, actionCounts, totalActions);
+                totalTargetBricksHit / (double) seeds.length,
+                totalLivesLost / (double) seeds.length,
+                totalBoardClearedPercent / seeds.length,
+                totalTargetHitRate / seeds.length,
+                totalBoardClears / (double) seeds.length, actionCounts, totalActions);
     }
 
-    static int calculateFitness(int bricksDestroyed, int livesLost) {
-        return 100 * bricksDestroyed - 50 * livesLost;
+    static double calculateFitness(double boardProgress, double targetHitProgress,
+                                   double targetHitRate, int paddleReturns,
+                                   boolean won, int livesLost) {
+        return BOARD_PROGRESS_WEIGHT * boardProgress
+                + TARGET_HIT_PROGRESS_WEIGHT * targetHitProgress
+                + TARGET_HIT_RATE_WEIGHT * targetHitRate
+                + Math.min(PADDLE_RETURN_REWARD * paddleReturns, MAX_PADDLE_RETURN_REWARD)
+                + (won ? BOARD_WIN_BONUS : 0)
+                - LIFE_LOSS_PENALTY * livesLost;
     }
 
     private static long[] createSeeds(long firstSeed, int count) {
@@ -163,15 +216,26 @@ final class AITrainer {
     private static final class Evaluation {
         private final double fitness;
         private final double averageBricksDestroyed;
+        private final double averageTargetBricksHit;
         private final double averageLivesLost;
+        private final double averageBoardClearedPercent;
+        private final double targetHitRate;
+        private final double boardClearRate;
         private final long[] actionCounts;
         private final long totalActions;
 
-        private Evaluation(double fitness, double averageBricksDestroyed, double averageLivesLost,
+        private Evaluation(double fitness, double averageBricksDestroyed,
+                           double averageTargetBricksHit, double averageLivesLost,
+                           double averageBoardClearedPercent, double targetHitRate,
+                           double boardClearRate,
                            long[] actionCounts, long totalActions) {
             this.fitness = fitness;
             this.averageBricksDestroyed = averageBricksDestroyed;
+            this.averageTargetBricksHit = averageTargetBricksHit;
             this.averageLivesLost = averageLivesLost;
+            this.averageBoardClearedPercent = averageBoardClearedPercent;
+            this.targetHitRate = targetHitRate;
+            this.boardClearRate = boardClearRate;
             this.actionCounts = actionCounts;
             this.totalActions = totalActions;
         }
@@ -183,7 +247,8 @@ final class AITrainer {
         }
 
         private double percentage(PaddleAI.Action action) {
-            return 100.0 * actionCounts[action.ordinal()] / totalActions;
+            return totalActions == 0 ? 0
+                    : 100.0 * actionCounts[action.ordinal()] / totalActions;
         }
     }
 
