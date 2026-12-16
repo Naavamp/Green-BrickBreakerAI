@@ -5,6 +5,17 @@ on:
     branches:
       - trainAItoPlay
   workflow_dispatch:
+    inputs:
+      population:
+        description: Candidates per generation
+        required: true
+        type: number
+        default: 500
+      generations:
+        description: Number of generations
+        required: true
+        type: number
+        default: 50
 
 permissions:
   contents: read
@@ -28,7 +39,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Train agent
-        run: bash ./gradlew --no-daemon trainAI
+        env:
+          POPULATION: ${{ inputs.population || '500' }}
+          GENERATIONS: ${{ inputs.generations || '50' }}
+        run: bash ./gradlew --no-daemon trainAI --args="--population $POPULATION --generations $GENERATIONS"
 
       - name: Upload trained model
         uses: actions/upload-artifact@v4

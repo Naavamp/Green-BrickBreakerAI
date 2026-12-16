@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Random;
 
 final class AITrainer {
-    private static final int POPULATION_SIZE = 1_000;
-    private static final int GENERATIONS = 100;
+    private static final int POPULATION_SIZE = 500;
+    private static final int GENERATIONS = 50;
     private static final int ELITE_COUNT = 10;
     private static final int TOURNAMENT_SIZE = 5;
     private static final int MAX_STEPS_PER_GAME = 25_000;

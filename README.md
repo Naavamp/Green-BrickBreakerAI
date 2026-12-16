@@ -21,8 +21,8 @@ enabled.
 
 ## Train the AI
 
-Run the genetic algorithm with 1,000 randomly initialized networks per
-generation for 100 generations:
+Run the genetic algorithm with 500 randomly initialized networks per
+generation for 50 generations by default:
 
 ```powershell
 .\gradlew.bat trainAI
@@ -44,8 +44,10 @@ not as a network input. Episodes run until the game is won, lost, or reaches
 25,000 steps.
 
 Every network is evaluated on the same 64 fixed training setups, giving the
-genetic algorithm more board layouts and opening states to learn from. This
-roughly doubles evaluation work per generation compared with 32 setups. The
+genetic algorithm more board layouts and opening states to learn from. The
+default population and generation counts reduce total evaluation work to one
+quarter of the earlier 1,000-by-100 configuration while preserving all 64
+scenarios. The
 best network is also evaluated on 40 separate held-out setups; this score is
 diagnostic and does not affect which network is saved to
 `build/brick-breaker-best.nnet`. Logs show average bricks destroyed, average
@@ -63,10 +65,11 @@ and `--generations`. You can also use `--output` to save to another path:
 
 The **Train Brick Breaker AI** workflow runs on a GitHub-hosted Linux runner.
 It can be started manually from the Actions tab after the workflow is on the
-default branch. A push to `trainAItoPlay` starts training only when the commit
-message includes `[run-trainer]`, preventing routine pushes from launching a
-multi-hour job. On success, download the `brick-breaker-trained-agent` artifact
-from the workflow run; it contains `brick-breaker-best.nnet`.
+default branch; the dispatch form defaults to 500 candidates and 50 generations
+and lets you adjust both. A push to `trainAItoPlay` starts training only when
+the commit message includes `[run-trainer]`, using the same 500-by-50 defaults.
+On success, download the `brick-breaker-trained-agent` artifact from the
+workflow run; it contains `brick-breaker-best.nnet`.
 
 ## AI gameplay videos
 
