@@ -1,12 +1,16 @@
 package org.example;
 
+import java.util.Random;
+
 final class Paddle {
     private static final double SPEED = 7;
 
+    private final Random random;
     private double x;
 
-    Paddle() {
-        x = (GameConfig.WIDTH - GameConfig.PADDLE_WIDTH) / 2.0;
+    Paddle(Random random) {
+        this.random = random;
+        reset();
     }
 
     void move(boolean left, boolean right) {
@@ -21,7 +25,8 @@ final class Paddle {
     }
 
     void reset() {
-        x = (GameConfig.WIDTH - GameConfig.PADDLE_WIDTH) / 2.0;
+        double maximumX = GameConfig.ARENA_RIGHT - GameConfig.PADDLE_WIDTH;
+        x = random.nextDouble(GameConfig.ARENA_LEFT, maximumX);
     }
 
     double getX() {

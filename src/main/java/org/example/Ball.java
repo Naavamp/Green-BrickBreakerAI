@@ -41,7 +41,7 @@ final class Ball {
         double angle = Math.toRadians(-145 + hitPosition * 110);
 
         // Keep the ball's current speed, add a small amount after each hit, and cap it for control.
-        double speed = Math.min(7.5, Math.hypot(velocityX, velocityY) + 0.12);
+        double speed = Math.min(GameConfig.BALL_MAX_SPEED, Math.hypot(velocityX, velocityY) + 0.12);
 
         // Resolve the speed into horizontal and vertical velocity components.
         velocityX = Math.cos(angle) * speed;
@@ -54,6 +54,10 @@ final class Ball {
 
     double getY() {
         return y;
+    }
+
+    double getVelocityX() {
+        return velocityX;
     }
 
     double getVelocityY() {

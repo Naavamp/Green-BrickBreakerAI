@@ -11,13 +11,38 @@ application {
 }
 
 repositories {
-    mavenCentral()
+    // VisRec 1.0.0 publishes a POM with a mismatched SNAPSHOT version; use its jar metadata only.
+    maven {
+        url = uri('https://repo.maven.apache.org/maven2')
+        content {
+            includeGroup 'javax.visrec'
+        }
+        metadataSources {
+            artifact()
+        }
+    }
+    mavenCentral {
+        content {
+            excludeGroup 'javax.visrec'
+        }
+    }
 }
 
 dependencies {
+    implementation('com.github.neuroph:neuroph-core:2.98') {
+        exclude group: 'javax.visrec', module: 'visrec-api'
+    }
+    implementation 'javax.visrec:visrec-api:1.0.0'
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.register('trainAI', JavaExec) {
+    group = 'application'
+    description = 'Train a Brick Breaker paddle agent with a genetic algorithm'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.example.AITrainer'
 }
 
 test {
