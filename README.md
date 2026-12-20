@@ -52,4 +52,8 @@ To run a smaller experiment or save elsewhere:
 ## Video
 
 **Aiming demo:**
-<!-- Replace this note with a video embed using the uploaded GitHub attachment URL. -->
+
+
+https://github.com/user-attachments/assets/226929a2-7c6d-44f6-a600-aef1ec162129
+
+
