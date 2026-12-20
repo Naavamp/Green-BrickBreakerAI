@@ -22,26 +22,30 @@ enabled.
 ## Train the AI
 
 Run the genetic algorithm with 500 randomly initialized networks per
-generation for 50 generations by default:
+generation for 60 generations by default:
 
 ```powershell
 .\gradlew.bat trainAI
 ```
 
 Training starts from scratch on each run; it does not load the previous saved
-agent. The network receives three inputs: the ball's horizontal center, the paddle's
-horizontal center, and the angle from the paddle's center to the highlighted
-target brick's center. Horizontal positions and the angle are normalized to
-the range 0–1. It chooses left, right, or stay. All training and
-gameplay rounds use a random 25–50 brick subset of the standard grid.
+agent. The network receives seven normalized position inputs: current and
+previous ball X/Y positions, paddle center X, and highlighted target center X/Y.
+It receives no computed angle, velocity, or predicted landing point; it must
+learn the aiming relationship from observed positions. It chooses left, right,
+or stay. All training and gameplay rounds use a random 25–50 brick subset of
+the standard grid.
 Fitness is calculated per game from the fraction of bricks destroyed (up to
-100 points), target bricks hit relative to the starting board (up to 200),
-target-hit accuracy (up to 50), up to 100 points for successful paddle
-returns, a 500-point board-clear bonus, and a 50-point penalty per lost life.
-Paddle-return reward is capped so surviving without making progress cannot
-dominate the objective. Fitness is used only to rank agents during training,
-not as a network input. Episodes run until the game is won, lost, or reaches
-25,000 steps.
+100 points), target bricks hit relative to the starting board (up to 700),
+target-hit accuracy (up to 100), up to 100 points for successful paddle
+returns, a 1,500-point board-clear bonus, and a 100-point penalty per lost life.
+The win bonus makes clearing the board outrank a non-winning episode, while the
+stronger target rewards favor hitting more highlighted bricks accurately.
+The extra target-progress reward for a single hit remains below the life-loss
+penalty. Paddle-return reward is capped so surviving without making progress
+cannot dominate the objective. Fitness is used only to rank agents during
+training, not as a network input. Episodes run until the game is won, lost, or
+reaches 25,000 steps.
 
 Every network is evaluated on the same 64 fixed training setups, giving the
 genetic algorithm more board layouts and opening states to learn from. The

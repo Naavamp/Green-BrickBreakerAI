@@ -10,17 +10,17 @@ import java.util.Random;
 
 final class AITrainer {
     private static final int POPULATION_SIZE = 500;
-    private static final int GENERATIONS = 50;
+    private static final int GENERATIONS = 100;
     private static final int ELITE_COUNT = 10;
     private static final int TOURNAMENT_SIZE = 5;
     private static final int MAX_STEPS_PER_GAME = 25_000;
     private static final double BOARD_PROGRESS_WEIGHT = 100;
-    private static final double TARGET_HIT_PROGRESS_WEIGHT = 200;
-    private static final double TARGET_HIT_RATE_WEIGHT = 50;
+    private static final double TARGET_HIT_PROGRESS_WEIGHT = 700;
+    private static final double TARGET_HIT_RATE_WEIGHT = 100;
     private static final int PADDLE_RETURN_REWARD = 10;
     private static final int MAX_PADDLE_RETURN_REWARD = 100;
-    private static final int BOARD_WIN_BONUS = 500;
-    private static final int LIFE_LOSS_PENALTY = 50;
+    private static final int BOARD_WIN_BONUS = 1_500;
+    private static final int LIFE_LOSS_PENALTY = 100;
     private static final long RANDOM_SEED = 0xB81C_BEA4L;
     private static final int TRAINING_SCENARIO_COUNT = 64;
     private static final int VALIDATION_SCENARIO_COUNT = 40;

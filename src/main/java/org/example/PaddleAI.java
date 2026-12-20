@@ -8,10 +8,14 @@ import java.nio.file.Path;
 import java.util.Random;
 
 final class PaddleAI {
-    static final int BALL_X_INPUT = 0;
-    static final int PADDLE_X_INPUT = 1;
-    static final int TARGET_ANGLE_INPUT = 2;
-    static final int INPUT_COUNT = 3;
+    static final int BALL_CURRENT_X_INPUT = 0;
+    static final int BALL_CURRENT_Y_INPUT = 1;
+    static final int BALL_PREVIOUS_X_INPUT = 2;
+    static final int BALL_PREVIOUS_Y_INPUT = 3;
+    static final int PADDLE_X_INPUT = 4;
+    static final int TARGET_X_INPUT = 5;
+    static final int TARGET_Y_INPUT = 6;
+    static final int INPUT_COUNT = 7;
     static final int OUTPUT_COUNT = 3;
     static final int HIDDEN_NEURONS = 8;
     static final Path DEFAULT_MODEL_PATH = Path.of("build", "brick-breaker-best.nnet");
@@ -100,15 +104,21 @@ final class PaddleAI {
     }
 
     static double[] observe(GameModel model) {
-        Ball ball = model.getBall();
         Paddle paddle = model.getPaddle();
         double[] observation = new double[INPUT_COUNT];
-        double ballCenterX = ball.getX() + GameConfig.BALL_SIZE / 2.0;
+        double[] ballPositions = model.getBallPositionHistory();
+        double ballRadius = GameConfig.BALL_SIZE / 2.0;
+        double arenaWidth = GameConfig.ARENA_RIGHT - GameConfig.ARENA_LEFT;
+        double arenaHeight = GameConfig.ARENA_BOTTOM - GameConfig.ARENA_TOP;
+        observation[BALL_CURRENT_X_INPUT] = normalize(ballPositions[0] + ballRadius,
+                GameConfig.ARENA_LEFT + ballRadius, arenaWidth - GameConfig.BALL_SIZE);
+        observation[BALL_CURRENT_Y_INPUT] = normalize(ballPositions[1] + ballRadius,
+                GameConfig.ARENA_TOP, arenaHeight);
+        observation[BALL_PREVIOUS_X_INPUT] = normalize(ballPositions[2] + ballRadius,
+                GameConfig.ARENA_LEFT + ballRadius, arenaWidth - GameConfig.BALL_SIZE);
+        observation[BALL_PREVIOUS_Y_INPUT] = normalize(ballPositions[3] + ballRadius,
+                GameConfig.ARENA_TOP, arenaHeight);
         double paddleCenterX = paddle.getX() + paddle.getWidth() / 2.0;
-        observation[BALL_X_INPUT] = normalize(ballCenterX,
-                GameConfig.ARENA_LEFT + GameConfig.BALL_SIZE / 2.0,
-                GameConfig.ARENA_RIGHT - GameConfig.BALL_SIZE / 2.0
-                        - (GameConfig.ARENA_LEFT + GameConfig.BALL_SIZE / 2.0));
         observation[PADDLE_X_INPUT] = normalize(paddleCenterX,
                 GameConfig.ARENA_LEFT + paddle.getWidth() / 2.0,
                 GameConfig.ARENA_RIGHT - paddle.getWidth() / 2.0
@@ -117,12 +127,13 @@ final class PaddleAI {
         if (target != null) {
             double targetCenterX = target.getX() + target.getWidth() / 2.0;
             double targetCenterY = target.getY() + target.getHeight() / 2.0;
-            double paddleCenterY = paddle.getY() + paddle.getHeight() / 2.0;
-            double angle = Math.atan2(targetCenterY - paddleCenterY,
-                    targetCenterX - paddleCenterX);
-            observation[TARGET_ANGLE_INPUT] = (angle + Math.PI) / (2 * Math.PI);
+            observation[TARGET_X_INPUT] = normalize(targetCenterX,
+                    GameConfig.ARENA_LEFT, arenaWidth);
+            observation[TARGET_Y_INPUT] = normalize(targetCenterY,
+                    GameConfig.ARENA_TOP, arenaHeight);
         } else {
-            observation[TARGET_ANGLE_INPUT] = 0.5;
+            observation[TARGET_X_INPUT] = 0.5;
+            observation[TARGET_Y_INPUT] = 0.5;
         }
         return observation;
     }
